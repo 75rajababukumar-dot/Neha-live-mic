@@ -12,14 +12,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack Neha project zip if present
+      - name: Unpack Neha project zip
         run: |
           if [ -f "Neha-android-project.zip" ]; then
             mkdir -p build_src
             unzip -q Neha-android-project.zip -d build_src
-            INNER_DIR=$(find build_src -maxdepth 2 -name "gradlew" -exec dirname {} \; | head -n 1)
-            if [ -n "$INNER_DIR" ]; then
-              cp -rn "$INNER_DIR"/* . || true
+            GRADLE_FILE=$(find build_src -name "settings.gradle*" -o -name "build.gradle*" | head -n 1)
+            if [ -n "$GRADLE_FILE" ]; then
+              PROJECT_DIR=$(dirname "$GRADLE_FILE")
+              if [ "$(basename "$PROJECT_DIR")" = "app" ]; then
+                PROJECT_DIR=$(dirname "$PROJECT_DIR")
+              fi
+              cp -rf "$PROJECT_DIR"/. .
             fi
           fi
 
@@ -29,14 +33,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Setup Gradle if gradlew missing
+        if: hashFiles('gradlew') == ''
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Neha-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/build/outputs/apk/debug/*.apk"
